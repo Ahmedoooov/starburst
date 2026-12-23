@@ -1,5 +1,5 @@
 /**
- * Sinuous — Main HTML5 Canvas game engine.
+ * Starburst — Main HTML5 Canvas game engine.
  * Features:
  * - Continuous speed & hazard escalation across 9 levels + endless overdrive
  * - Screen-roaming score multiplier (1.0x -> 4.0x) rewarding active wide travel
@@ -905,7 +905,7 @@
 
   document.getElementById('shareBtn').addEventListener('click', async () => {
     if (!lastRunSummary) return;
-    const shareText = `Sinuous Score: ${lastRunSummary.score.toLocaleString()} | Level ${lastRunSummary.level} | ${lastRunSummary.smashed} stars smashed (${lastRunSummary.timeStr}) — Can you beat me? ${window.location.href}`;
+    const shareText = `Starburst Score: ${lastRunSummary.score.toLocaleString()} | Level ${lastRunSummary.level} | ${lastRunSummary.smashed} stars smashed (${lastRunSummary.timeStr}) — Can you beat me? ${window.location.href}`;
     const btn = document.getElementById('shareBtn');
     try {
       await navigator.clipboard.writeText(shareText);

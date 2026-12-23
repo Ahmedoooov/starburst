@@ -1,8 +1,8 @@
-# Sinuous
+# Starburst
 
-A modern browser tribute to the classic cosmic dodging arcade game.
+A cosmic browser arcade game — dodge incoming red stars, roam wide to multiply your score, and grab power-ups to shatter hazards like glass.
 
-**Play Live:** https://ahmedoooov.github.io/sinuous/
+**Play Live:** https://ahmedoooov.github.io/starburst/
 
 ## Features
 - **Continuous Speed Escalation:** Dodge red stars across 9 unlockable levels plus endless Overdrive scaling.
