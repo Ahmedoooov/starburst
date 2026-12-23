@@ -81,10 +81,13 @@
     new ResizeObserver(() => resizeCanvas()).observe(stageWrap);
   }
 
-  // Persistent progression
+  // Persistent progression (reset old inflated best score under new scoring system)
+  try {
+    window.localStorage.removeItem('sinuous.bestScore');
+  } catch (_) {}
   let unlockedLevels = Math.max(1, Math.min(9, Number(safeGet('sinuous.unlockedLevels', '1')) || 1));
   let selectedLevel = Math.max(1, Math.min(unlockedLevels, Number(safeGet('sinuous.selectedLevel', '1')) || 1));
-  let bestScore = Math.max(0, Number(safeGet('sinuous.bestScore', '0')) || 0);
+  let bestScore = Math.max(0, Number(safeGet('starburst.bestScore.v2', '0')) || 0);
 
   // Runtime state
   let playing = false;
@@ -210,8 +213,6 @@
   }
 
   function activatePowerUp(type, px, py) {
-    const { multiplier: mult } = getDifficulty();
-
     if (type === 'shield') {
       player.shield = 340; // ~5.6s
       Audio.setState('shield');
@@ -221,8 +222,8 @@
         player.lives++;
         addPopup('LIFE UP!', px, py - 8, 0.8, '#00ff99');
       } else {
-        score += 75 * mult;
-        addPopup('+' + Math.ceil(75 * mult), px, py - 8, 0.8, '#00ff99');
+        score += 8;
+        addPopup('+8', px, py - 8, 0.8, '#00ff99');
       }
     } else if (type === 'gravity') {
       player.gravityWarped = true;
@@ -238,19 +239,19 @@
     Audio.playPowerUp(type);
 
     if (type !== 'life') {
-      score += 50 * mult;
-      addPopup('+' + Math.ceil(50 * mult), px, py + 8, 0.9, '#b8fff3');
+      score += 4;
+      addPopup('+4', px, py + 8, 0.9, '#b8fff3');
     }
 
-    // Classic shockwave clear: shatters nearby red stars within 108px
+    // Classic shockwave clear: shatters nearby red stars within 108px (+2 small bonus each)
     let shockCleared = false;
     for (let i = enemies.length - 1; i >= 0; i--) {
       const e = enemies[i];
       if (dist(e.x, e.y, px, py) < 108) {
         createGlassShards(e.x, e.y, '#ff5566', 12, 4.8);
-        score += 20 * mult;
+        score += 2;
         smashedCount++;
-        addPopup('+' + Math.ceil(20 * mult), e.x, e.y, e.force, '#ffd6dc');
+        addPopup('+2', e.x, e.y, e.force, '#ffd6dc');
         enemies.splice(i, 1);
         shockCleared = true;
       }
@@ -332,14 +333,14 @@
     const isNewBest = finalSc > bestScore && finalSc > 0;
     if (isNewBest) {
       bestScore = finalSc;
-      safeSet('sinuous.bestScore', bestScore);
+      safeSet('starburst.bestScore.v2', bestScore);
     }
 
     const timeStr = (survivalMs / 1000).toFixed(1) + 's';
     lastRunSummary = { score: finalSc, level, timeStr, smashed: smashedCount };
 
     document.getElementById('overlayTitle').textContent = 'GAME OVER';
-    document.getElementById('overlaySubtitle').textContent = 'Roam wide for faster points, and chase Shield orbs to shatter stars!';
+    document.getElementById('overlaySubtitle').textContent = 'Fly faster and cover the whole screen to push your score higher!';
     document.getElementById('newBestBanner').classList.toggle('hidden', !isNewBest);
     document.getElementById('finalScore').textContent = finalSc.toLocaleString();
     document.getElementById('finalLevel').textContent = level;
@@ -441,7 +442,7 @@
     ctx.fillStyle = player.timeFactor > 0.05 ? '#0b0818' : '#070911';
     ctx.fillRect(0, 0, W, H);
 
-    const { factor, multiplier: mult, duration: levelDuration } = getDifficulty();
+    const { factor, duration: levelDuration } = getDifficulty();
     const vx = BASE_VELOCITY.x * factor * (1 - player.timeFactor);
     const vy = BASE_VELOCITY.y * factor * (1 - player.timeFactor);
 
@@ -470,13 +471,19 @@
         player.x += (pointer.x - player.x) * follow;
         player.y += (pointer.y - player.y) * follow;
 
-        // Screen-roaming score system: camping or tiny left-right jiggles stays near 1.0x;
-        // traveling widely and fast across the screen ramps ROAM up to 4.0x!
+        // Reworked movement-first scoring (resolution- and refresh-rate-independent):
+        // - Rewards flying fast AND covering wide stretches of the screen over a 2.4s window.
+        // - Standing still, creeping slowly, or small left-right dodges earns very little.
+        // - Target: ~600-800 on a strong active run, breaking 1,000 only on epic runs.
         const stepDist = dist(player.x, player.y, prevX, prevY);
-        const speedPerFrame = stepDist / Math.max(dt, 0.25);
+        const arenaDiag = Math.max(300, Math.hypot(W, H));
+        const dtSec = dtMs / 1000;
+        const normSpeed = (stepDist / arenaDiag) / Math.max(dtSec, 0.004);
 
-        player.roamHistory.push({ x: player.x, y: player.y });
-        while (player.roamHistory.length > 90) player.roamHistory.shift();
+        player.roamHistory.push({ x: player.x, y: player.y, t: survivalMs });
+        while (player.roamHistory.length > 1 && survivalMs - player.roamHistory[0].t > 2400) {
+          player.roamHistory.shift();
+        }
 
         let minX = player.x, maxX = player.x, minY = player.y, maxY = player.y;
         for (let i = 0; i < player.roamHistory.length; i++) {
@@ -486,17 +493,22 @@
           if (h.y < minY) minY = h.y;
           if (h.y > maxY) maxY = h.y;
         }
-        const roamSpan = Math.hypot(maxX - minX, maxY - minY);
-        const arenaRef = Math.max(220, Math.min(W, H) * 0.62);
-        const spanNorm = Math.max(0, Math.min(1, (roamSpan - 105) / arenaRef));
-        const speedNorm = Math.max(0, Math.min(1, (speedPerFrame - 1.1) / 6.5));
-        const targetRoam = 1.0 + 3.0 * spanNorm * (0.35 + 0.65 * speedNorm);
-        player.roamMult += (targetRoam - player.roamMult) * 0.08 * dt;
+        const spanRatio = Math.hypot(maxX - minX, maxY - minY) / arenaDiag;
 
-        // Low passive score when camping; big accelerating score when roaming fast & wide!
-        const passiveGain = 0.085 * factor * mult * player.roamMult;
-        const travelGain = stepDist * (0.04 + 0.21 * spanNorm) * mult * player.roamMult;
-        score += (passiveGain + travelGain) * dt;
+        // Deadzone under 15% of screen diagonal blocks camping & small-box jittering
+        const spreadNorm = Math.max(0, Math.min(1, (spanRatio - 0.15) / 0.53));
+        const speedNorm = Math.max(0, Math.min(1, (normSpeed - 0.07) / 0.56));
+        const speedCurve = Math.pow(speedNorm, 0.62);
+
+        const targetRoam = 1.0 + 3.0 * spreadNorm * (0.2 + 0.8 * speedCurve);
+        player.roamMult += (targetRoam - player.roamMult) * (1 - Math.pow(0.94, dt));
+
+        // Gentle level bonus (L1=1.00, L5=1.16, L9=1.32)
+        const levelBonus = 1 + (level - 1) * 0.04;
+        const baseTrickle = 0.22;
+        const localDodgeTick = 0.28 * speedNorm * (1 - spreadNorm);
+        const roamRate = 7.9 * spreadNorm * speedCurve;
+        score += (baseTrickle + localDodgeTick + roamRate) * levelBonus * dtSec;
 
         const hadShield = player.shield > 0;
         player.flicker = Math.max(0, player.flicker - dt);
@@ -664,9 +676,9 @@
           if (d < shieldHitRad) {
             createGlassShards(ex, ey, '#ff4d6d', 15, 6);
             Audio.playHeavyGlassBurst(false);
-            score += 20 * mult * Math.max(1, player.roamMult * 0.5);
+            score += 2;
             smashedCount++;
-            addPopup('+' + Math.ceil(20 * mult * Math.max(1, player.roamMult * 0.5)), ex, ey, e.force, '#8ff1ff');
+            addPopup('+2', ex, ey, e.force, '#8ff1ff');
             enemies.splice(i, 1);
             continue;
           }
