@@ -410,11 +410,11 @@
       nx -= 34;
       ny -= 32;
     }
-    pointer.x = Math.min(Math.max(nx, 10), W - 10);
-    pointer.y = Math.min(Math.max(ny, 10), H - 10);
+    pointer.x = Math.min(Math.max(nx, 6), W - 6);
+    pointer.y = Math.min(Math.max(ny, 6), H - 6);
   }
 
-  canvas.addEventListener('mousemove', (e) => setPointer(e.clientX, e.clientY, false));
+  document.addEventListener('mousemove', (e) => setPointer(e.clientX, e.clientY, false));
   canvas.addEventListener('touchstart', (e) => {
     if (e.touches.length === 1) {
       e.preventDefault();
@@ -467,9 +467,9 @@
       if (!paused) {
         const prevX = player.x;
         const prevY = player.y;
-        const follow = 1 - Math.pow(0.75, dt);
-        player.x += (pointer.x - player.x) * follow;
-        player.y += (pointer.y - player.y) * follow;
+        // Direct 1:1 control — star stays locked directly on your cursor with zero lag
+        player.x = pointer.x;
+        player.y = pointer.y;
 
         // Reworked movement-first scoring (resolution- and refresh-rate-independent):
         // - Rewards flying fast AND covering wide stretches of the screen over a 2.4s window.
