@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Sinuous — Dodge the Red Stars</title>
+  <meta name="description" content="Dodge incoming red stars, roam wide to multiply your score, and grab Shield, Gravity, Minimize, Time Warp, and Life power-ups with adaptive cosmic music." />
+  <meta property="og:title" content="Sinuous — Dodge the Red Stars" />
+  <meta property="og:description" content="A cosmic browser arcade game with adaptive music and glass-shattering shield combos." />
+  <meta property="og:type" content="website" />
+  <meta name="theme-color" content="#070911" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070911'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%2300ffcc' stroke-width='3' opacity='0.7'/%3E%3Ccircle cx='32' cy='32' r='8' fill='%238ff1ff'/%3E%3Ccircle cx='49' cy='17' r='5' fill='%23ff2442'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Compact Top HUD -->
+    <header class="hud" aria-label="Game status and controls">
+      <div class="hud-stats">
+        <div class="stat">
+          <span class="stat-label">LVL</span>
+          <strong id="hudLevel" class="stat-val">1</strong>
+        </div>
+        <div class="stat">
+          <span class="stat-label">SCORE</span>
+          <strong id="hudScore" class="stat-val">0</strong>
+        </div>
+        <div class="stat" title="Move widely across the screen to multiply your score rate">
+          <span class="stat-label">ROAM</span>
+          <strong id="hudRoam" class="stat-val roam-low">1.0x</strong>
+        </div>
+        <div class="stat hide-xs">
+          <span class="stat-label">BEST</span>
+          <strong id="hudBest" class="stat-val">0</strong>
+        </div>
+        <div class="stat hide-sm">
+          <span class="stat-label">TIME</span>
+          <strong id="hudTime" class="stat-val">0.0s</strong>
+        </div>
+        <div class="stat" title="Current dot + tail life orbs">
+          <span class="stat-label">LIVES</span>
+          <strong id="hudLives" class="stat-val lives-dots">●●●</strong>
+        </div>
+      </div>
+
+      <div id="activeBoostPill" class="boost-pill" aria-live="polite"></div>
+
+      <div class="hud-actions">
+        <button id="pauseBtn" class="icon-btn" type="button" title="Pause (P / Esc)" disabled>
+          ❚❚ Pause
+        </button>
+        <button id="audioDrawerBtn" class="icon-btn" type="button" title="Music & volume">
+          ♫ Music
+        </button>
+        <button id="muteBtn" class="icon-btn" type="button" title="Mute / Unmute">
+          🔊
+        </button>
+      </div>
+    </header>
+
+    <!-- Popover Audio Settings Drawer -->
+    <aside id="audioDrawer" class="audio-drawer hidden" aria-label="Music and audio settings">
+      <div class="drawer-row">
+        <span class="drawer-title">Soundtrack</span>
+        <span id="musicStateBadge" class="music-badge">Idle</span>
+      </div>
+      <div class="track-grid">
+        <button type="button" data-track="bells" class="track-btn active">
+          <strong>1. Hypnotic Bells</strong>
+          <span>Warm bells &amp; Rhodes</span>
+        </button>
+        <button type="button" data-track="liquid" class="track-btn">
+          <strong>2. Liquid Space</strong>
+          <span>Flowing liquid groove</span>
+        </button>
+        <button type="button" data-track="whimsy" class="track-btn">
+          <strong>3. Whimsical Pulse</strong>
+          <span>Playful bright synth</span>
+        </button>
+      </div>
+      <div class="drawer-row volume-row">
+        <label for="volSlider">Volume</label>
+        <input id="volSlider" type="range" min="0" max="100" value="75" />
+        <span id="volValue" class="vol-value">75%</span>
+      </div>
+    </aside>
+
+    <!-- Full-Viewport Playable Canvas -->
+    <main id="stageWrap" class="stage-wrap">
+      <canvas id="gameCanvas"></canvas>
+
+      <!-- Start / Game Over Overlay -->
+      <div id="overlay" class="overlay">
+        <div class="panel">
+          <div class="panel-header">
+            <h1 id="overlayTitle" class="brand-title">SINUOUS</h1>
+            <p id="overlaySubtitle" class="brand-sub">
+              Dodge incoming red stars. Roam widely across space to multiply your score, and collect glowing orbs for power-ups.
+            </p>
+          </div>
+
+          <div id="newBestBanner" class="new-best hidden">★ NEW HIGH SCORE ★</div>
+
+          <div id="gameOverStats" class="stats-grid hidden">
+            <div class="stats-card">
+              <span>Score</span>
+              <strong id="finalScore">0</strong>
+            </div>
+            <div class="stats-card">
+              <span>Level</span>
+              <strong id="finalLevel">1</strong>
+            </div>
+            <div class="stats-card">
+              <span>Time</span>
+              <strong id="finalTime">0.0s</strong>
+            </div>
+            <div class="stats-card">
+              <span>Smashed</span>
+              <strong id="finalSmashed">0</strong>
+            </div>
+          </div>
+
+          <div class="level-section">
+            <div class="level-head">
+              <span>Start Level</span>
+              <span id="unlockedHint" class="level-hint">Unlock higher levels by surviving</span>
+            </div>
+            <div id="levelButtons" class="level-buttons"></div>
+          </div>
+
+          <div class="legend">
+            <span class="leg-item"><i class="orb orb-s">S</i>Shield</span>
+            <span class="leg-item"><i class="orb orb-g">G</i>Gravity</span>
+            <span class="leg-item"><i class="orb orb-m">M</i>Mini</span>
+            <span class="leg-item"><i class="orb orb-t">T</i>Slow-Mo</span>
+            <span class="leg-item"><i class="orb orb-1">1</i>+Life</span>
+          </div>
+
+          <div class="panel-actions">
+            <button id="startBtn" class="primary-btn" type="button">PLAY</button>
+            <button id="shareBtn" class="secondary-btn hidden" type="button">Copy Score to Share</button>
+          </div>
+
+          <p class="controls-tip">Move with mouse or touch · Press <kbd>P</kbd> or <kbd>Esc</kbd> to pause</p>
+        </div>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div id="pauseOverlay" class="overlay hidden">
+        <div class="panel panel-sm">
+          <h2 class="brand-title">PAUSED</h2>
+          <p class="brand-sub">Take a breather — space is waiting.</p>
+          <div class="panel-actions">
+            <button id="resumeBtn" class="primary-btn" type="button">RESUME</button>
+            <button id="restartBtn" class="secondary-btn" type="button">RESTART</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/audio.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
